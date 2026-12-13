@@ -22,5 +22,6 @@ build/
 
 # Local runtime / persistence files
 .talent_scout_memory.json
+.vercel/
 *.db
 *.sqlite*
