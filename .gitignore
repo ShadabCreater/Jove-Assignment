@@ -1,0 +1,26 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+
+# Assessment document (explicitly prohibited from being committed)
+Joveo_Talent_Agent_Assessment.pdf
+*.pdf
+
+# Python / tooling artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# Local runtime / persistence files
+.talent_scout_memory.json
+*.db
+*.sqlite*
