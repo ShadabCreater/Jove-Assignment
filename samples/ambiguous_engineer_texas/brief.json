@@ -1,0 +1,193 @@
+{
+  "role": "Software Engineer (Backend / Cloud)",
+  "location": "Austin, Texas",
+  "generated_at": "2026-12-13 14:24 UTC",
+  "summary": "The Austin market for Backend and Cloud Software Engineers exhibits steady activity with 26 relevant postings identified over the past 30 days. Compensation is fully disclosed across all analyzed roles, showcasing a median annual pay of $161,662.55.",
+  "insights": [
+    {
+      "category": "Demand",
+      "finding": "Market demand is moderately active with 26 relevant postings and 12 positions opened in the last 7 days.",
+      "confidence": "Medium",
+      "evidence_postings": 26,
+      "confidence_rationale": "Total relevant postings count falls between 10 and 29, providing a solid preliminary sample."
+    },
+    {
+      "category": "Compensation",
+      "finding": "Compensation data is fully available with a disclosed count of 26 postings, showing a median annual salary of $161,662.55 and a P75 of $183,984.22.",
+      "confidence": "High",
+      "evidence_postings": 26,
+      "confidence_rationale": "Disclosed salary postings count is >= 15, meeting the high confidence threshold for compensation insights."
+    },
+    {
+      "category": "Skills",
+      "finding": "Java and GCP emerge as the most frequently cited specific technical skills across the analyzed postings.",
+      "confidence": "Medium",
+      "evidence_postings": 26,
+      "confidence_rationale": "Relevant posting count is between 10 and 29 with specific skill mentions identified."
+    }
+  ],
+  "recommendations": {
+    "suggested_job_title": "Backend / Cloud Software Engineer",
+    "salary_band": "$127,960.87 - $183,984.22 (P25 to P75)",
+    "top_skills_to_lead": [
+      "Java",
+      "GCP",
+      "AWS",
+      "Node.js"
+    ],
+    "sourcing_notes": "Leverage competitive pay alignment within the $127,960.87 to $183,984.22 band to attract strong local talent in Austin, focusing on core backend and cloud expertise."
+  },
+  "hiring_outlook": {
+    "rating": "Competitive",
+    "one_line_reason": "Active multi-employer demand from major corporations like Oracle and Emerson requires clear pay transparency and strong ad positioning."
+  },
+  "metrics": {
+    "raw_postings_count": 48,
+    "deduped_postings_count": 47,
+    "relevant_postings_count": 26,
+    "recent_7d_count": 12,
+    "recent_30d_count": 26,
+    "dated_postings_count": 26,
+    "top_employers": [
+      {
+        "company": "Oracle",
+        "posting_count": 4
+      },
+      {
+        "company": "Fathom Management LLC",
+        "posting_count": 2
+      },
+      {
+        "company": "Emerson",
+        "posting_count": 2
+      },
+      {
+        "company": "Apex Systems",
+        "posting_count": 2
+      },
+      {
+        "company": "Self Financial",
+        "posting_count": 1
+      },
+      {
+        "company": "Base Power Company",
+        "posting_count": 1
+      },
+      {
+        "company": "Charles Schwab",
+        "posting_count": 1
+      },
+      {
+        "company": "Visa",
+        "posting_count": 1
+      },
+      {
+        "company": "Cisco",
+        "posting_count": 1
+      },
+      {
+        "company": "PlayStation",
+        "posting_count": 1
+      }
+    ],
+    "compensation": {
+      "currency": "USD",
+      "period": "annual",
+      "disclosed_count": 26,
+      "total_relevant_postings": 26,
+      "disclosure_share_pct": 100.0,
+      "min_pay": 87401.71,
+      "p25_pay": 127960.87,
+      "median_pay": 161662.55,
+      "p75_pay": 183984.22,
+      "max_pay": 275458.88,
+      "excluded_or_unparsed_count": 0,
+      "notes": [
+        "16 posting(s) used API-estimated (`salary_is_predicted`) compensation rather than employer-stated pay."
+      ]
+    },
+    "top_skills": [
+      {
+        "skill": "Java",
+        "posting_count": 3,
+        "share_pct": 11.5
+      },
+      {
+        "skill": "GCP",
+        "posting_count": 2,
+        "share_pct": 7.7
+      },
+      {
+        "skill": ".NET Core",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "ASP.NET Core",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "SQL Server",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "Entity Framework",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "C#",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": ".NET",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "JVM",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "Angular",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "Node.js",
+        "posting_count": 1,
+        "share_pct": 3.8
+      },
+      {
+        "skill": "AWS",
+        "posting_count": 1,
+        "share_pct": 3.8
+      }
+    ],
+    "batches_processed": 1
+  },
+  "run_notes": {
+    "questions_asked": [
+      "What specific engineering discipline are you hiring for (e.g., Software, Mechanical, Civil)?",
+      "Which specific city or metro area in Texas is the primary work location?"
+    ],
+    "answers_given": [
+      "Software Engineer (Backend / Cloud)",
+      "Austin, Texas metro area"
+    ],
+    "raw_postings_fetched": 48,
+    "deduped_postings": 47,
+    "relevant_postings_analysed": 26,
+    "search_retries_used": 0,
+    "batches_processed": 1,
+    "data_sources": [
+      "adzuna"
+    ],
+    "assumptions": [],
+    "warnings": []
+  }
+}

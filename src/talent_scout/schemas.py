@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -10,6 +10,24 @@ WorkMode = Literal["remote", "hybrid", "onsite", "any"]
 SalaryPeriod = Literal["annual", "monthly", "hourly", "daily", "unknown"]
 ConfidenceLevel = Literal["High", "Medium", "Low"]
 HiringOutlookLabel = Literal["Favourable", "Competitive", "Hard to fill"]
+
+
+def _normalize_work_mode(value: Any) -> str | None:
+    """Normalize flexible LLM/user work_mode strings into canonical WorkMode literals."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if not text or text in {"none", "null", "n/a", "unspecified", "unknown"}:
+        return None
+    if any(tok in text for tok in ("or", "/", "both", "flex", "any")):
+        return "any"
+    if "remote" in text or "wfh" in text or "work from home" in text:
+        return "remote"
+    if "hybrid" in text:
+        return "hybrid"
+    if "on-site" in text or "onsite" in text or "on site" in text or "office" in text:
+        return "onsite"
+    return "any"
 
 
 class HiringRequest(BaseModel):
@@ -21,6 +39,11 @@ class HiringRequest(BaseModel):
     seniority: str | None = Field(default=None, description="Optional seniority level")
     work_mode: WorkMode | None = Field(default=None, description="Remote, hybrid, or onsite")
     currency: str | None = Field(default=None, description="Preferred salary currency ISO code")
+
+    @field_validator("work_mode", mode="before")
+    @classmethod
+    def normalize_work_mode(cls, value: Any) -> str | None:
+        return _normalize_work_mode(value)
 
 
 class ClarificationAssessment(BaseModel):
@@ -63,6 +86,11 @@ class ClarificationAssessment(BaseModel):
         code = (value or "us").strip().lower()
         return code[:2] if len(code) >= 2 else "us"
 
+    @field_validator("work_mode", mode="before")
+    @classmethod
+    def normalize_work_mode(cls, value: Any) -> str | None:
+        return _normalize_work_mode(value)
+
 
 class ClarificationMerge(BaseModel):
     """Structured merge of user clarifying answers into the hiring request."""
@@ -81,6 +109,11 @@ class ClarificationMerge(BaseModel):
         default_factory=list,
         description="Explicit assumptions made when interpreting ambiguous or vague answers.",
     )
+
+    @field_validator("work_mode", mode="before")
+    @classmethod
+    def normalize_work_mode(cls, value: Any) -> str | None:
+        return _normalize_work_mode(value)
 
 
 class SearchPlan(BaseModel):

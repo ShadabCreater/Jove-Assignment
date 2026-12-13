@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     llm_provider: str = Field(default="gemini")
     gemini_api_key: str | None = Field(default=None)
-    gemini_model: str = Field(default="gemini-2.5-flash")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite")
 
     openai_api_key: str | None = Field(default=None)
     openai_model: str = Field(default="gpt-4o-mini")
@@ -96,6 +96,7 @@ def _create_chat_model(
     provider: ProviderName,
     settings: Settings,
     temperature: float = 0.1,
+    model_override: str | None = None,
 ) -> BaseChatModel:
     if provider == "gemini":
         if not _is_real_key(settings.gemini_api_key):
@@ -106,7 +107,7 @@ def _create_chat_model(
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         return ChatGoogleGenerativeAI(
-            model=settings.gemini_model,
+            model=model_override or settings.gemini_model,
             google_api_key=settings.gemini_api_key,
             temperature=temperature,
             max_retries=2,
@@ -118,7 +119,7 @@ def _create_chat_model(
         from langchain_openai import ChatOpenAI
 
         return ChatOpenAI(
-            model=settings.openai_model,
+            model=model_override or settings.openai_model,
             api_key=settings.openai_api_key,
             temperature=temperature,
             max_retries=2,
@@ -130,7 +131,7 @@ def _create_chat_model(
         from langchain_anthropic import ChatAnthropic
 
         return ChatAnthropic(
-            model=settings.anthropic_model,
+            model=model_override or settings.anthropic_model,
             api_key=settings.anthropic_api_key,
             temperature=temperature,
             max_retries=2,
@@ -163,7 +164,7 @@ def build_llm(settings: Settings | None = None, temperature: float = 0.1) -> Bas
 def build_fallback_llm(
     settings: Settings | None = None, temperature: float = 0.1
 ) -> BaseChatModel | None:
-    """Build an optional fallback LLM client if another provider key is available."""
+    """Build an optional fallback LLM client (cross-provider or secondary Gemini model)."""
     cfg = settings or get_settings()
     primary = resolve_provider(cfg)
     available = cfg.available_llm_providers()
@@ -175,7 +176,28 @@ def build_fallback_llm(
     for candidate in available:
         if candidate != primary:
             return _create_chat_model(candidate, cfg, temperature=temperature)
+
+    if primary == "gemini" and _is_real_key(cfg.gemini_api_key):
+        alt_model = (
+            "gemini-3.5-flash"
+            if cfg.gemini_model == "gemini-3.5-flash-lite"
+            else "gemini-3.5-flash-lite"
+        )
+        return _create_chat_model("gemini", cfg, temperature=temperature, model_override=alt_model)
     return None
+
+
+def _build_structured_candidates(model: BaseChatModel, schema: type[T]) -> list[Any]:
+    """Build structured-output runnables, preferring Gemini native json_mode first."""
+    if model.__class__.__name__ == "ChatGoogleGenerativeAI":
+        candidates: list[Any] = []
+        for kwargs in ({"method": "json_mode"}, {}):
+            try:
+                candidates.append(model.with_structured_output(schema, **kwargs))
+            except Exception as exc:
+                logger.debug("Could not bind structured output with %s: %s", kwargs, exc)
+        return candidates or [model.with_structured_output(schema)]
+    return [model.with_structured_output(schema)]
 
 
 def invoke_structured(
@@ -192,24 +214,24 @@ def invoke_structured(
         models.append(fallback_llm)
 
     for model in models:
-        structured = model.with_structured_output(schema)
-        for attempt in range(1, max_attempts + 1):
-            try:
-                result = structured.invoke(messages)
-                if isinstance(result, schema):
-                    return result
-                if isinstance(result, dict):
-                    return schema.model_validate(result)
-                raise TypeError(f"Unexpected structured output type: {type(result)}")
-            except Exception as exc:
-                last_error = exc
-                logger.warning(
-                    "Structured output attempt %d/%d failed for %s: %s",
-                    attempt,
-                    max_attempts,
-                    schema.__name__,
-                    exc,
-                )
+        for structured in _build_structured_candidates(model, schema):
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    result = structured.invoke(messages)
+                    if isinstance(result, schema):
+                        return result
+                    if isinstance(result, dict):
+                        return schema.model_validate(result)
+                    raise TypeError(f"Unexpected structured output type: {type(result)}")
+                except Exception as exc:
+                    last_error = exc
+                    logger.warning(
+                        "Structured output attempt %d/%d failed for %s: %s",
+                        attempt,
+                        max_attempts,
+                        schema.__name__,
+                        exc,
+                    )
 
     assert last_error is not None
     raise last_error

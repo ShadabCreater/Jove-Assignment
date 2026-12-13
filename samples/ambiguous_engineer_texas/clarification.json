@@ -1,0 +1,11 @@
+{
+  "clarifying_pause_triggered": true,
+  "questions_asked": [
+    "What specific engineering discipline are you hiring for (e.g., Software, Mechanical, Civil)?",
+    "Which specific city or metro area in Texas is the primary work location?"
+  ],
+  "answers_given": [
+    "Software Engineer (Backend / Cloud)",
+    "Austin, Texas metro area"
+  ]
+}

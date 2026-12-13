@@ -57,13 +57,13 @@ def main() -> int:
 
     def _answer_for_question(q: str) -> str:
         ql = q.lower()
-        if any(k in ql for k in ("discipline", "type", "specialty", "kind", "role")):
-            return "Software Engineer (Backend / Cloud)"
-        if any(k in ql for k in ("city", "metro", "where", "location", "state", "region")):
+        if any(k in ql for k in ("city", "metro", "where", "location", "state", "region", "area")):
             return "Austin, Texas metro area"
         if any(k in ql for k in ("seniority", "level", "experience", "remote", "mode", "currency")):
-            return "Mid-to-Senior level, Hybrid or Remote, USD"
-        return "Software Engineer in Austin, Texas (Mid-Senior, USD)"
+            return "Mid-to-Senior level, Hybrid, USD"
+        if any(k in ql for k in ("discipline", "type", "specialty", "kind", "engineering role", "role")):
+            return "Software Engineer (Backend / Cloud)"
+        return "Software Engineer in Austin, Texas (Mid-Senior, Hybrid, USD)"
 
     canned_answers = [_answer_for_question(q) for q in questions]
     res2_final = graph.invoke(

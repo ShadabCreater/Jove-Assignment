@@ -543,12 +543,43 @@ def build_scout_graph(
         # Allow up to 2 tool-calling rounds so the LLM can fetch multiple pages/variants if needed.
         max_tool_rounds = 2
         total_tool_calls = 0
+        executed_queries: list[dict[str, Any]] = []
         for round_idx in range(max_tool_rounds):
             try:
                 ai_msg = tool_llm.invoke(messages)
             except Exception as exc:
-                errors_seen.append(f"Tool-calling LLM invocation failed: {exc}")
-                break
+                if "thought_signature" in str(exc) and round_idx > 0:
+                    # Gemini 3.x requires thought_signature on replayed functionCall history;
+                    # start a clean follow-up prompt summarizing Round 1 instead of failing.
+                    followup_payload = {
+                        "search_plan": plan.model_dump(),
+                        "already_collected_count": len(existing) + len(newly_fetched),
+                        "queries_already_executed": executed_queries,
+                        "instruction": (
+                            "Call search_jobs for another title variant or page=2 if more postings are needed, "
+                            "otherwise reply with a short text summary."
+                        ),
+                    }
+                    fresh_msgs = [
+                        SystemMessage(content=TOOL_CALLING_SYSTEM),
+                        HumanMessage(content=json.dumps(followup_payload)),
+                    ]
+                    try:
+                        ai_msg = tool_llm.invoke(fresh_msgs)
+                    except Exception as retry_exc:
+                        errors_seen.append(f"Tool-calling follow-up failed: {retry_exc}")
+                        break
+                elif backup_llm is not None:
+                    try:
+                        ai_msg = backup_llm.bind_tools([bound_jobs_tool]).invoke(messages)
+                    except Exception as backup_exc:
+                        errors_seen.append(
+                            f"Tool-calling LLM invocation failed: {exc}; fallback failed: {backup_exc}"
+                        )
+                        break
+                else:
+                    errors_seen.append(f"Tool-calling LLM invocation failed: {exc}")
+                    break
 
             messages.append(ai_msg)
             tool_calls = getattr(ai_msg, "tool_calls", None) or []
@@ -574,6 +605,13 @@ def build_scout_graph(
             for tc in tool_calls[:4]:
                 total_tool_calls += 1
                 tc_args = tc.get("args") or {}
+                executed_queries.append(
+                    {
+                        "query": tc_args.get("query"),
+                        "location": tc_args.get("location"),
+                        "page": tc_args.get("page", 1),
+                    }
+                )
                 try:
                     tool_result = bound_jobs_tool.invoke(tc_args)
                 except Exception as exc:
@@ -853,13 +891,26 @@ def build_scout_graph(
             calibrated_insights: list[MarketInsight] = []
             for ins in brief.insights:
                 conf, n_postings = _calibrate_confidence(ins.category, metrics)
+                rationale = ins.confidence_rationale
+                mismatched_tier_text = any(
+                    other.lower() in rationale.lower()
+                    for other in ("High", "Medium", "Low")
+                    if other != conf
+                )
+                if ins.confidence != conf or mismatched_tier_text:
+                    threshold_desc = (
+                        "High >=15, Medium 5-14, Low <5 pay-disclosed postings"
+                        if ins.category == "Compensation"
+                        else "High >=30, Medium 10-29, Low <10 relevant postings"
+                    )
+                    rationale = f"Calibrated as {conf} based on {n_postings} postings ({threshold_desc})."
                 calibrated_insights.append(
                     MarketInsight(
                         category=ins.category,
                         finding=ins.finding,
                         confidence=conf,
                         evidence_postings=n_postings,
-                        confidence_rationale=ins.confidence_rationale,
+                        confidence_rationale=rationale,
                     )
                 )
             brief = MarketBrief(
