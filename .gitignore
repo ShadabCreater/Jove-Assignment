@@ -20,8 +20,9 @@ dist/
 build/
 *.egg-info/
 
-# Local runtime / persistence files
+# Local runtime / IDE / persistence files
 .talent_scout_memory.json
 .vercel/
+.vscode/
 *.db
 *.sqlite*

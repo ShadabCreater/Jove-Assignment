@@ -1,7 +1,5 @@
 # Talent Market Scout Agent
 
-**Live Deployed App:** https://talent-market-scout-mu.vercel.app
-
 A human-in-the-loop AI agent built with **LangGraph** and **LangChain** that turns a hiring request into an evidence-backed talent market brief for Customer Success Managers: open job volume, normalized compensation bands, top skills, hiring outlook, and confidence-calibrated insights.
 
 ## What It Does
