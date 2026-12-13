@@ -1,0 +1,15 @@
+.venv/
+.git/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.talent_scout_memory.json
+Joveo_Talent_Agent_Assessment.pdf
+*.pdf
+tests/
+samples/
+scripts/

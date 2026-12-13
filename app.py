@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import logging
+import os
+import pickle
+import sys
 import uuid
+import zlib
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -12,9 +20,17 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 from pydantic import BaseModel, Field
 
-from talent_scout.config import get_runtime_health, get_settings
-from talent_scout.graph import build_scout_graph, create_initial_state
-from talent_scout.memory import create_preference_store, load_user_preferences
+_SRC_DIR = Path(__file__).resolve().parent / "src"
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
+from talent_scout.config import get_runtime_health, get_settings  # noqa: E402
+from talent_scout.graph import build_scout_graph, create_initial_state  # noqa: E402
+from talent_scout.memory import (  # noqa: E402
+    create_preference_store,
+    load_user_preferences,
+    save_user_preferences,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +53,79 @@ def get_graph():
     return _GRAPH
 
 
+def _signing_key() -> bytes:
+    cfg = get_settings()
+    secret = (
+        os.environ.get("VERCEL_CHECKPOINT_SECRET")
+        or cfg.gemini_api_key
+        or cfg.openai_api_key
+        or cfg.anthropic_api_key
+        or "local-dev-checkpoint-secret"
+    )
+    return hashlib.sha256(secret.encode("utf-8")).digest()
+
+
+def _export_thread_checkpoint(
+    checkpointer: MemorySaver,
+    store: Any,
+    thread_id: str,
+    user_id: str,
+) -> str | None:
+    """Serialize & HMAC-sign a single thread's MemorySaver checkpoint for stateless serverless resume."""
+    if thread_id not in checkpointer.storage:
+        return None
+    snapshot = {
+        "thread_id": thread_id,
+        "user_id": user_id,
+        "storage": {ns: dict(cps) for ns, cps in checkpointer.storage[thread_id].items()},
+        "writes": {
+            k: dict(v) for k, v in checkpointer.writes.items() if k[0] == thread_id
+        },
+        "blobs": {
+            k: v for k, v in checkpointer.blobs.items() if k[0] == thread_id
+        },
+        "prefs": load_user_preferences(store, user_id),
+    }
+    compressed = zlib.compress(pickle.dumps(snapshot), level=6)
+    sig = hmac.new(_signing_key(), compressed, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(sig + compressed).decode("ascii")
+
+
+def _restore_thread_checkpoint(
+    checkpointer: MemorySaver,
+    store: Any,
+    thread_id: str,
+    token: str,
+) -> None:
+    """Verify HMAC signature and hydrate MemorySaver if running on a cold serverless instance."""
+    try:
+        raw = base64.urlsafe_b64decode(token.encode("ascii"))
+        if len(raw) <= 32:
+            raise ValueError("Invalid checkpoint token length.")
+        sig, compressed = raw[:32], raw[32:]
+        expected = hmac.new(_signing_key(), compressed, hashlib.sha256).digest()
+        if not hmac.compare_digest(sig, expected):
+            raise ValueError("Checkpoint token signature mismatch.")
+        snapshot = pickle.loads(zlib.decompress(compressed))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid checkpoint token: {exc}") from exc
+
+    if snapshot.get("thread_id") != thread_id:
+        raise HTTPException(status_code=400, detail="Checkpoint token thread_id mismatch.")
+
+    for ns, cps in (snapshot.get("storage") or {}).items():
+        checkpointer.storage[thread_id][ns].update(cps)
+    for key, val in (snapshot.get("writes") or {}).items():
+        checkpointer.writes[key] = val
+    for key, val in (snapshot.get("blobs") or {}).items():
+        checkpointer.blobs[key] = val
+
+    prefs = snapshot.get("prefs") or {}
+    uid = snapshot.get("user_id") or "default"
+    if prefs:
+        save_user_preferences(store, uid, prefs, store_file_path=get_settings().store_file_path)
+
+
 class StartRunRequest(BaseModel):
     raw_query: str = Field(..., min_length=1)
     user_id: str = Field(default="default")
@@ -48,16 +137,32 @@ class StartRunRequest(BaseModel):
 
 class ResumeRunRequest(BaseModel):
     resume_payload: Any
+    checkpoint_token: str | None = None
+    user_id: str = Field(default="default")
 
 
-def _format_graph_response(thread_id: str, result: dict[str, Any]) -> dict[str, Any]:
+def _format_graph_response(
+    thread_id: str,
+    result: dict[str, Any],
+    *,
+    user_id: str = "default",
+) -> dict[str, Any]:
     interrupts = result.get("__interrupt__")
     if interrupts:
         payload = interrupts[0].value
+        graph = get_graph()
+        cp = getattr(graph, "checkpointer", _CHECKPOINTER)
+        st = getattr(graph, "store", _STORE)
+        token = (
+            _export_thread_checkpoint(cp, st, thread_id, user_id)
+            if isinstance(cp, MemorySaver)
+            else None
+        )
         return {
             "thread_id": thread_id,
             "status": "interrupted",
             "interrupt": payload,
+            "checkpoint_token": token,
         }
     return {
         "thread_id": thread_id,
@@ -97,7 +202,7 @@ def start_run(body: StartRunRequest) -> dict[str, Any]:
     )
     try:
         result = get_graph().invoke(initial, config={"configurable": {"thread_id": thread_id}})
-        return _format_graph_response(thread_id, result)
+        return _format_graph_response(thread_id, result, user_id=body.user_id)
     except Exception as exc:
         logger.exception("Error starting graph run")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -105,12 +210,24 @@ def start_run(body: StartRunRequest) -> dict[str, Any]:
 
 @app.post("/api/runs/{thread_id}/resume")
 def resume_run(thread_id: str, body: ResumeRunRequest) -> dict[str, Any]:
+    graph = get_graph()
+    cp = getattr(graph, "checkpointer", _CHECKPOINTER)
+    st = getattr(graph, "store", _STORE)
+    if (
+        isinstance(cp, MemorySaver)
+        and thread_id not in cp.storage
+        and body.checkpoint_token
+    ):
+        _restore_thread_checkpoint(cp, st, thread_id, body.checkpoint_token)
+
     try:
-        result = get_graph().invoke(
+        result = graph.invoke(
             Command(resume=body.resume_payload),
             config={"configurable": {"thread_id": thread_id}},
         )
-        return _format_graph_response(thread_id, result)
+        return _format_graph_response(thread_id, result, user_id=body.user_id)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Error resuming graph run %s", thread_id)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -297,6 +414,7 @@ _HTML_PAGE = """<!DOCTYPE html>
 
   <script>
     let currentThreadId = null;
+    let checkpointToken = null;
     let lastCompletedPayload = null;
 
     function esc(value) {
@@ -346,6 +464,7 @@ _HTML_PAGE = """<!DOCTYPE html>
     function handleResponse(data) {
       hideAllDynamic();
       currentThreadId = data.thread_id;
+      checkpointToken = data.checkpoint_token || null;
 
       if (data.status === 'interrupted') {
         const intr = data.interrupt || {};
@@ -441,7 +560,11 @@ _HTML_PAGE = """<!DOCTYPE html>
         const res = await fetch(`/api/runs/${encodeURIComponent(currentThreadId)}/resume`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ resume_payload: resumePayload })
+          body: JSON.stringify({
+            resume_payload: resumePayload,
+            checkpoint_token: checkpointToken,
+            user_id: document.getElementById('userId').value.trim() || 'default'
+          })
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Resume failed');

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -19,7 +20,7 @@ def _normalize_work_mode(value: Any) -> str | None:
     text = str(value).strip().lower()
     if not text or text in {"none", "null", "n/a", "unspecified", "unknown"}:
         return None
-    if any(tok in text for tok in ("or", "/", "both", "flex", "any")):
+    if re.search(r"\b(or|both|flex|flexible|any)\b", text) or "/" in text:
         return "any"
     if "remote" in text or "wfh" in text or "work from home" in text:
         return "remote"

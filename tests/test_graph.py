@@ -519,3 +519,62 @@ def test_structured_output_retries_and_uses_fallback_model():
     )
     assert out.is_clear is True
     assert out.role == "Data Analyst"
+
+
+def test_web_api_cold_serverless_checkpoint_resume(monkeypatch, tmp_path):
+    cfg = Settings(
+        gemini_api_key="fake-key",
+        store_file_path=str(tmp_path / "cold_store.json"),
+        min_postings_threshold=5,
+    )
+    graph_instance_1 = build_scout_graph(
+        settings=cfg,
+        llm=FakeScoutChatModel(),
+        fallback_llm=None,
+        jobs_tool=_make_fake_jobs_tool(lambda *args: _sample_postings(10, "USD", "us")),
+        checkpointer=MemorySaver(),
+        store=InMemoryStore(),
+    )
+    # Completely fresh empty MemorySaver simulating a separate serverless invocation
+    graph_instance_2 = build_scout_graph(
+        settings=cfg,
+        llm=FakeScoutChatModel(),
+        fallback_llm=None,
+        jobs_tool=_make_fake_jobs_tool(lambda *args: _sample_postings(10, "USD", "us")),
+        checkpointer=MemorySaver(),
+        store=InMemoryStore(),
+    )
+
+    monkeypatch.setattr(web_app, "get_settings", lambda: cfg)
+    monkeypatch.setattr(web_app, "get_graph", lambda: graph_instance_1)
+
+    client = TestClient(web_app.app)
+    r1 = client.post("/api/runs", json={"raw_query": "Engineer, Texas", "user_id": "cold-u1"})
+    assert r1.status_code == 200
+    body1 = r1.json()
+    assert body1["status"] == "interrupted"
+    assert body1["checkpoint_token"]
+
+    # Switch to cold empty instance for /resume
+    monkeypatch.setattr(web_app, "get_graph", lambda: graph_instance_2)
+    r2 = client.post(
+        f"/api/runs/{body1['thread_id']}/resume",
+        json={
+            "resume_payload": {"answers": ["Software Engineer", "Austin, TX"]},
+            "checkpoint_token": body1["checkpoint_token"],
+            "user_id": "cold-u1",
+        },
+    )
+    assert r2.status_code == 200
+    body2 = r2.json()
+    assert body2["status"] == "completed"
+    assert body2["brief_json"]["metrics"]["relevant_postings_count"] == 10
+
+
+def test_work_mode_validator_normalizes_variants():
+    m1 = ClarificationMerge(role="Engineer", location="Austin", work_mode="Hybrid or Remote")
+    m2 = ClarificationMerge(role="Engineer", location="Austin", work_mode="On-site")
+    m3 = ClarificationMerge(role="Engineer", location="Austin", work_mode="Work from home")
+    assert m1.work_mode == "any"
+    assert m2.work_mode == "onsite"
+    assert m3.work_mode == "remote"

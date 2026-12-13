@@ -84,7 +84,10 @@ def _is_real_key(value: str | None) -> bool:
 def get_settings() -> Settings:
     """Load and cache runtime settings from .env and process environment."""
     load_dotenv(override=False)
-    return Settings()
+    cfg = Settings()
+    if os.environ.get("VERCEL") and cfg.store_file_path == ".talent_scout_memory.json":
+        cfg.store_file_path = "/tmp/.talent_scout_memory.json"
+    return cfg
 
 
 def clear_settings_cache() -> None:

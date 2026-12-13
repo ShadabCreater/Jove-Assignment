@@ -124,12 +124,23 @@ uv run pytest -v
 uv run ruff check src tests app.py scripts
 ```
 
-## Docker Deployment
+## Docker & Vercel Deployment
 
+### Docker
 ```bash
 docker build -t talent-market-scout .
 docker run -p 8000:8000 --env-file .env talent-market-scout
 ```
+
+### Vercel Serverless (`vercel.json` + `requirements.txt`)
+The FastAPI app in `app.py` exports an HMAC-signed `checkpoint_token` whenever an `interrupt()` pause occurs so `MemorySaver` resumes cleanly even across stateless Vercel serverless invocations:
+
+```bash
+vercel login
+vercel --prod
+```
+
+Configure `GEMINI_API_KEY` (plus `GEMINI_MODEL=gemini-3.5-flash-lite`), `ADZUNA_APP_ID`, and `ADZUNA_APP_KEY` in Vercel Project Settings -> Environment Variables.
 
 ## Known Limitations
 
